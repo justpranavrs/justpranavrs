@@ -24,15 +24,15 @@ FONT_STACK = "'JetBrains Mono'"
 
 # Event category display labels and theme colors
 STYLE = {
-    "push":    ("push",    "#0969da", "#58a6ff"),
+    "push": ("push", "#0969da", "#58a6ff"),
     "release": ("release", "#1a7f37", "#3fb950"),
-    "repo":    ("repo",    "#0e7490", "#22d3ee"),
-    "pr":      ("pr",      "#2563eb", "#60a5fa"),
-    "merge":   ("merge",   "#8250df", "#a371f7"),
-    "issue":   ("issue",   "#d97706", "#f59e0b"),
-    "discuss": ("talk",    "#c026d3", "#e879f9"),
-    "star":    ("star",    "#ca8a04", "#facc15"),
-    "fork":    ("fork",    "#64748b", "#94a3b8"),
+    "repo": ("repo", "#0e7490", "#22d3ee"),
+    "pr": ("pr", "#2563eb", "#60a5fa"),
+    "merge": ("merge", "#8250df", "#a371f7"),
+    "issue": ("issue", "#d97706", "#f59e0b"),
+    "discuss": ("talk", "#c026d3", "#e879f9"),
+    "star": ("star", "#ca8a04", "#facc15"),
+    "fork": ("fork", "#64748b", "#94a3b8"),
 }
 
 # Activity message templates with dynamic placeholders
@@ -125,10 +125,15 @@ class Item:
 # Fetch recent public events from the GitHub REST API
 def fetch_events():
     url = f"https://api.github.com/users/{USER}/events/public?per_page=100"
-    headers = {"Accept": "application/vnd.github+json", "User-Agent": "profile-activity"}
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "profile-activity",
+    }
     if TOKEN:
         headers["Authorization"] = f"Bearer {TOKEN}"
-    with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=30) as r:
+    with urllib.request.urlopen(
+        urllib.request.Request(url, headers=headers), timeout=30
+    ) as r:
         return json.load(r)
 
 
@@ -150,12 +155,14 @@ def parse(e, dead_tags):
         msg_key = "prerelease" if r["prerelease"] else "release"
         return make("release", msg_key, r["tag_name"])
     if t == "PullRequestEvent" and act in ("opened", "closed"):
-        pr = p["pull_request"]
+        pr = p.get("pull_request") or {}
+        number = pr.get("number") or p.get("number") or 0
+        title = pr.get("title") or f"pull request #{number}"
         if act == "opened":
-            return make("pr", "pr_opened", pr["title"], p["number"])
+            return make("pr", "pr_opened", title, number)
         if pr.get("merged"):
-            return make("merge", "pr_merged", pr["title"], p["number"])
-        return make("pr", "pr_closed", pr["title"], p["number"])
+            return make("merge", "pr_merged", title, number)
+        return make("pr", "pr_closed", title, number)
     if t == "IssuesEvent" and act in ("opened", "closed"):
         i = p["issue"]
         return make("issue", f"issue_{act}", i["title"], i["number"])
@@ -220,20 +227,27 @@ def message(it):
     before = before.format(n=it.n, repo=it.repo)
     after = after.format(n=it.n, repo=it.repo)
     room = max(MAX_CHARS - len(before) - len(after), 12)
-    subject = it.subject if len(it.subject) <= room else it.subject[: room - 1].rstrip() + "…"
+    subject = (
+        it.subject if len(it.subject) <= room else it.subject[: room - 1].rstrip() + "…"
+    )
     return before, subject, after
 
 
 # Format an ISO timestamp to local timezone string
 def stamp(iso):
-    dt = datetime.fromisoformat(iso.replace("Z", "+00:00")).astimezone(ZoneInfo(TIMEZONE))
+    dt = datetime.fromisoformat(iso.replace("Z", "+00:00")).astimezone(
+        ZoneInfo(TIMEZONE)
+    )
     return dt.strftime("%b %d, %H:%M %Z")
 
 
 # Base64 encode and embed local web fonts as font face rules
 def font_faces():
     css_rules = []
-    for weight, name in ((400, "JetBrainsMono-Regular.woff2"), (600, "JetBrainsMono-SemiBold.woff2")):
+    for weight, name in (
+        (400, "JetBrainsMono-Regular.woff2"),
+        (600, "JetBrainsMono-SemiBold.woff2"),
+    ):
         path = FONT_DIR / name
         if path.exists():
             data = base64.b64encode(path.read_bytes()).decode()
@@ -297,7 +311,9 @@ def render(items):
         body = "\n".join(row(i, it) for i, it in enumerate(items))
         height = ROW_H * len(items)
     else:
-        body = f'<text class="msg" x="{PAD}" y="25">{escape(MESSAGES["empty"][0])}</text>'
+        body = (
+            f'<text class="msg" x="{PAD}" y="25">{escape(MESSAGES["empty"][0])}</text>'
+        )
         height = ROW_H
 
     return (
@@ -314,3 +330,4 @@ if __name__ == "__main__":
     items = build_items(fetch_events())
     OUT.write_text(render(items), encoding="utf-8")
     print(f"Wrote {OUT} with {len(items)} items.")
+
